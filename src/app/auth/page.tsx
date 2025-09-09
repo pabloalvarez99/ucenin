@@ -45,21 +45,35 @@ export default function AuthPage() {
 
     try {
       if (mode === 'login') {
-        await signIn(email, password)
+        const result = await signIn(email, password)
+        console.log('Login result:', result)
         router.push('/chat')
       } else {
-        await signUp(email, password)
-        router.push('/profile')
+        const result = await signUp(email, password)
+        console.log('Signup result:', result)
+        
+        // Verificar si el usuario necesita confirmar email
+        if (result.user && !result.user.email_confirmed_at) {
+          setError('✅ Registro exitoso! Revisa tu correo para confirmar tu cuenta antes de iniciar sesión.')
+          setMode('login') // Cambiar a modo login
+        } else {
+          router.push('/profile')
+        }
       }
     } catch (error: unknown) {
       console.error('Auth error:', error)
       const errorMessage = error instanceof Error ? error.message : 'Error desconocido'
       if (errorMessage.includes('Invalid login credentials')) {
-        setError('Credenciales inválidas')
+        setError('Credenciales inválidas. ¿Confirmaste tu correo?')
+      } else if (errorMessage.includes('Email not confirmed')) {
+        setError('Debes confirmar tu correo antes de iniciar sesión')
       } else if (errorMessage.includes('User already registered')) {
-        setError('Este correo ya está registrado')
+        setError('Este correo ya está registrado. Intenta iniciar sesión.')
+        setMode('login')
       } else if (errorMessage.includes('@alumnos.ucn.cl')) {
         setError('Solo se permiten correos @alumnos.ucn.cl')
+      } else if (errorMessage.includes('Signup requires a valid password')) {
+        setError('La contraseña debe tener al menos 6 caracteres')
       } else {
         setError(errorMessage || 'Error de autenticación')
       }

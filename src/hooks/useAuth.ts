@@ -38,18 +38,25 @@ export const useAuth = () => {
 
   useEffect(() => {
     const getUser = async () => {
-      const { data: { user }, error } = await supabase.auth.getUser()
-      
-      if (error) {
-        console.error('Error getting user:', error)
-        setAuthState({ user: null, profile: null, loading: false })
-        return
-      }
+      try {
+        const { data: { user }, error } = await supabase.auth.getUser()
+        
+        if (error) {
+          console.error('Error getting user:', error)
+          setAuthState({ user: null, profile: null, loading: false })
+          return
+        }
 
-      if (user) {
-        const profile = await fetchProfile(user)
-        setAuthState({ user, profile, loading: false })
-      } else {
+        if (user) {
+          console.log('User found:', user.email)
+          const profile = await fetchProfile(user)
+          setAuthState({ user, profile, loading: false })
+        } else {
+          console.log('No user found')
+          setAuthState({ user: null, profile: null, loading: false })
+        }
+      } catch (error) {
+        console.error('Exception in getUser:', error)
         setAuthState({ user: null, profile: null, loading: false })
       }
     }
@@ -58,10 +65,16 @@ export const useAuth = () => {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
-        if (session?.user) {
-          const profile = await fetchProfile(session.user)
-          setAuthState({ user: session.user, profile, loading: false })
-        } else {
+        console.log('Auth state change:', event, session?.user?.email)
+        try {
+          if (session?.user) {
+            const profile = await fetchProfile(session.user)
+            setAuthState({ user: session.user, profile, loading: false })
+          } else {
+            setAuthState({ user: null, profile: null, loading: false })
+          }
+        } catch (error) {
+          console.error('Error in auth state change:', error)
           setAuthState({ user: null, profile: null, loading: false })
         }
       }
@@ -71,31 +84,66 @@ export const useAuth = () => {
   }, [])
 
   const signUp = async (email: string, password: string) => {
+    console.log('Attempting signup with email:', email)
+    
     if (!validateUCNEmail(email)) {
       throw new Error('Solo se permiten correos @alumnos.ucn.cl')
     }
 
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-    })
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          // Esto ayuda con el manejo de confirmación de email
+          emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined
+        }
+      })
 
-    if (error) throw error
-    return data
+      if (error) {
+        console.error('Signup error:', error)
+        throw error
+      }
+      
+      console.log('Signup successful:', data)
+      
+      // Si el usuario necesita confirmar email
+      if (!data.user?.email_confirmed_at && data.user) {
+        console.log('User created but email confirmation required')
+        // Aún consideramos esto como éxito, pero informamos al usuario
+      }
+      
+      return data
+    } catch (error) {
+      console.error('Exception in signUp:', error)
+      throw error
+    }
   }
 
   const signIn = async (email: string, password: string) => {
+    console.log('Attempting login with email:', email)
+    
     if (!validateUCNEmail(email)) {
       throw new Error('Solo se permiten correos @alumnos.ucn.cl')
     }
 
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    })
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      })
 
-    if (error) throw error
-    return data
+      if (error) {
+        console.error('Login error:', error)
+        throw error
+      }
+      
+      console.log('Login successful:', data)
+      return data
+    } catch (error) {
+      console.error('Exception in signIn:', error)
+      throw error
+    }
   }
 
   const signOut = async () => {
